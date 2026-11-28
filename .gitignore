@@ -3,3 +3,4 @@ icones/
 config.json
 __pycache__/
 *.npz
+*.exe

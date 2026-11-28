@@ -21,7 +21,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageGrab
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# en .exe (PyInstaller), les dossiers images/routes et config.json sont à côté de l'exe
+HERE = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
 IMG_DIR = os.path.join(HERE, "images")
 ROUTES = os.path.join(HERE, "routes")
 CFG = os.path.join(HERE, "config.json")
@@ -484,6 +485,7 @@ def main():
     except Exception:  # noqa: BLE001
         user32.SetProcessDPIAware()
     os.makedirs(ROUTES, exist_ok=True)
+    os.makedirs(IMG_DIR, exist_ok=True)  # .exe téléchargé seul : pas encore de dossier images
     templates = load_templates()
     cfg = {"threshold": 0.80, "window": "", "route": "", "source": SRC_CAM, "camera": 0,
            "camera_name": "OBS Virtual Camera", "port": 16834, "autostart": True}
