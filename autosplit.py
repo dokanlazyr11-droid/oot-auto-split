@@ -476,7 +476,7 @@ SRC_CAM, SRC_WIN = "Caméra (OBS, carte de capture)", "Fenêtre à l'écran"
 
 def main():
     import tkinter as tk
-    from tkinter import messagebox, simpledialog, ttk
+    from tkinter import filedialog, messagebox, simpledialog, ttk
 
     from PIL import ImageTk
 
@@ -835,8 +835,65 @@ def main():
             names = route_names()
             load_route(names[0]) if names else (state.update(route=[], name=""), refresh_route())
 
+    ROUTE_TYPES = [("Route OoT AutoSplit", "*.json"), ("Tous les fichiers", "*.*")]
+
+    def export_route():
+        """Enregistre la route choisie dans un fichier, où l'on veut (pour la garder ou la partager)."""
+        if not state["name"]:
+            messagebox.showinfo("Route", "Choisis ou crée d'abord une route.", parent=root)
+            return
+        path = filedialog.asksaveasfilename(parent=root, title="Enregistrer la route dans un fichier",
+                                            initialfile=state["name"] + ".json", defaultextension=".json",
+                                            filetypes=ROUTE_TYPES)
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"format": "oot-auto-split route", "name": state["name"], "splits": state["route"]}, f,
+                          ensure_ascii=False, indent=1)
+        except OSError as e:
+            messagebox.showerror("Route", f"Impossible d'enregistrer le fichier :\n{e}", parent=root)
+            return
+        state["log"].append(time.strftime("%H:%M:%S   ") + f"Route « {state['name']} » enregistrée dans {path}")
+        messagebox.showinfo("Route", f"Route « {state['name']} » enregistrée :\n{path}", parent=root)
+
+    def import_route():
+        """Charge une route depuis un fichier : elle est ajoutée à la liste des routes puis ouverte."""
+        path = filedialog.askopenfilename(parent=root, title="Charger une route", filetypes=ROUTE_TYPES)
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                data = json.load(f)
+            splits = data.get("splits") if isinstance(data, dict) else data
+            if not isinstance(splits, list) or not all(isinstance(sp, dict) and sp.get("components") for sp in splits):
+                raise ValueError("ce fichier n'est pas une route de l'autosplit")
+        except (OSError, ValueError) as e:
+            messagebox.showerror("Route", f"Impossible de charger ce fichier :\n{e}", parent=root)
+            return
+        name = str(data.get("name") or "") if isinstance(data, dict) else ""
+        name = "".join(ch for ch in (name or os.path.splitext(os.path.basename(path))[0]) if ch not in '<>:"/\\|?*').strip() or "Route"
+        if name in route_names():
+            if not messagebox.askyesno("Route", f"Une route « {name} » existe déjà.\nOui = la remplacer, Non = garder les deux.",
+                                       parent=root):
+                k = 2
+                while f"{name} ({k})" in route_names():
+                    k += 1
+                name = f"{name} ({k})"
+        state["route"], state["name"] = splits, name
+        save_route()
+        load_route(name)
+        missing = sorted({c["name"] for sp in splits for c in sp["components"]} - set(templates) - {BLACK, WHITE})
+        state["log"].append(time.strftime("%H:%M:%S   ") + f"Route « {name} » chargée ({len(splits)} splits)")
+        if missing:
+            messagebox.showwarning("Route", f"Route « {name} » chargée, mais il manque l'image de {len(missing)} événement(s) "
+                                   "dans le dossier images (ils ne pourront pas partir tout seuls) :\n\n• " +
+                                   "\n• ".join(missing[:15]) + ("\n…" if len(missing) > 15 else ""), parent=root)
+
     ttk.Button(top, text="Nouvelle", command=new_route).pack(side="left", padx=3)
     ttk.Button(top, text="Supprimer", command=del_route).pack(side="left", padx=3)
+    ttk.Button(top, text="Sauvegarder…", command=export_route).pack(side="left", padx=(12, 3))
+    ttk.Button(top, text="Charger…", command=import_route).pack(side="left", padx=3)
     route_combo.bind("<<ComboboxSelected>>", lambda e: load_route(route_var.get()))
 
     def detail(sp):
