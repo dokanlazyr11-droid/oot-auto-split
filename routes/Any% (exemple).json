@@ -1,0 +1,225 @@
+{
+ "name": "Any% (exemple)",
+ "splits": [
+  {
+   "name": "Epee Kokiri",
+   "components": [
+    {
+     "name": "Epee Kokiri",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Ocarina des fees",
+   "components": [
+    {
+     "name": "Ocarina des fees",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Citadelle d'Hyrule",
+   "components": [
+    {
+     "name": "Citadelle d'Hyrule",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Lettre de Zelda",
+   "components": [
+    {
+     "name": "Lettre de Zelda",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Village Goron",
+   "components": [
+    {
+     "name": "Village Goron",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Chant de Saria",
+   "components": [
+    {
+     "name": "Chant de Saria",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Sac de bombes",
+   "components": [
+    {
+     "name": "Sac de bombes",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Feu de Din",
+   "components": [
+    {
+     "name": "Feu de Din",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Bottes de plane",
+   "components": [
+    {
+     "name": "Bottes de plane",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Écran blanc",
+   "components": [
+    {
+     "name": "Écran blanc",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Grappin",
+   "components": [
+    {
+     "name": "Grappin",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Temple du Feu",
+   "components": [
+    {
+     "name": "Temple du Feu",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Marteau",
+   "components": [
+    {
+     "name": "Marteau",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Temple de la Foret",
+   "components": [
+    {
+     "name": "Temple de la Foret",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Arc",
+   "components": [
+    {
+     "name": "Arc",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Bouclier miroir",
+   "components": [
+    {
+     "name": "Bouclier miroir",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Écran blanc",
+   "components": [
+    {
+     "name": "Écran blanc",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Chateau de Ganon",
+   "components": [
+    {
+     "name": "Chateau de Ganon",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Gantelets d'or",
+   "components": [
+    {
+     "name": "Gantelets d'or",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Écran blanc",
+   "components": [
+    {
+     "name": "Écran blanc",
+     "activations": 5
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Ganondorf vaincu",
+   "components": [
+    {
+     "name": "Ganondorf vaincu",
+     "activations": 1
+    }
+   ],
+   "split": true
+  },
+  {
+   "name": "Ganon dernier coup",
+   "components": [
+    {
+     "name": "Ganon dernier coup",
+     "activations": 1
+    }
+   ],
+   "split": true
+  }
+ ]
+}
