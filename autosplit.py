@@ -8,6 +8,7 @@ LiveSplit (composant LiveSplit Server : clic droit > Control > Start Server, por
 Ajouter un objet : déposer une capture PNG dans images/ (nom du fichier = nom affiché), puis relancer.
 Test sans interface : py -3.12 autosplit.py --selftest
 """
+import collections
 import ctypes
 import json
 import os
@@ -375,6 +376,44 @@ def route_pos_for(route, k):
 
 # ---------- départ automatique ----------
 DEP_DIR = os.path.join(IMG_DIR, "_depart")
+JOURNAL = os.path.join(HERE, "journal")  # journal.txt + images des 4 s avant chaque départ du chrono
+
+
+class Log(list):
+    """Liste des messages affichés, recopiée dans journal\\journal.txt (avec la date)."""
+
+    def append(self, s):
+        super().append(s)
+        try:
+            os.makedirs(JOURNAL, exist_ok=True)
+            with open(os.path.join(JOURNAL, "journal.txt"), "a", encoding="utf-8") as fh:
+                fh.write(time.strftime("%Y-%m-%d ") + s + "\n")
+        except OSError:
+            pass
+
+
+def journal_images(why, recent, info):
+    """Enregistre les dernières images (4 s, 10 i/s) dans journal\\<date>-<why>\\ en tâche de fond."""
+    items = list(recent)
+
+    def work():
+        try:
+            d = os.path.join(JOURNAL, time.strftime("%Y%m%d-%H%M%S-") + why)
+            os.makedirs(d, exist_ok=True)
+            now = time.time()
+            for t, f in items:
+                cv2.imencode(".jpg", f)[1].tofile(os.path.join(d, f"{t - now:+06.2f}.jpg"))
+            with open(os.path.join(d, "info.txt"), "w", encoding="utf-8") as fh:
+                fh.write(info + "\n")
+            old = sorted(x for x in os.listdir(JOURNAL) if os.path.isdir(os.path.join(JOURNAL, x)))
+            for x in old[:-30]:  # on garde les 30 derniers
+                for f in os.listdir(os.path.join(JOURNAL, x)):
+                    os.remove(os.path.join(JOURNAL, x, f))
+                os.rmdir(os.path.join(JOURNAL, x))
+        except OSError:
+            pass
+
+    threading.Thread(target=work, daemon=True).start()
 # seulement les 2 boutons (Commencer / Annuler) de la boîte « Les données de sauvegarde automatique seront écrasées » :
 # sans la phrase, une image d'une langue reconnaît aussi les autres (testé : polonais reconnu avec les seules images
 # chinoises/anglaises), et le fond (nuit, plaine claire, ranch) pèse moins
@@ -391,7 +430,7 @@ class AutoStart:
                                        que si l'écran titre a été vu dans les TITLE_RECENT dernières secondes.
     Sécurité : si l'écran ne passe pas au noir dans les CONFIRM secondes (ex. bouton Annuler), on annule le départ."""
     CONFIRM = 4.0
-    TITLE_RECENT = 90.0
+    TITLE_RECENT = 30.0  # entre le dernier logo vu et la validation : 1 à 4,5 s sur les 9 départs testés
 
     def __init__(self):
         self.sel, self.ok, self.title = [], [], []
@@ -415,10 +454,12 @@ class AutoStart:
         return False
 
     def title_recent(self):
-        return time.time() - self.title_t < self.TITLE_RECENT
+        """Écran titre vu il y a peu (sans image titre@ dans _depart : pas de contrôle possible, on accepte)."""
+        return not self.title or time.time() - self.title_t < self.TITLE_RECENT
 
     def reset(self):
         self.armed, self.streak, self.miss, self.started, self.black = False, 0, 0, None, False
+        self.best_sel, self.why = 0.0, ""
 
     def ready(self):
         return bool(self.sel and self.ok)
@@ -437,11 +478,15 @@ class AutoStart:
             return None
         v = search_views(region, DEP_ZONE, cropped, borders)
         a = best_score(v, self.sel)
+        self.best_sel = max(self.best_sel, a) if self.armed or a >= 0.85 else 0.0
         self.streak = self.streak + 1 if a >= 0.85 else 0
         if self.streak >= 2:
             self.armed, self.miss = True, 0
         elif self.armed and a < 0.8:
-            if best_score(v, self.ok) >= 0.8 or float(region.mean()) < 25:
+            b = best_score(v, self.ok)
+            if b >= 0.8 or float(region.mean()) < 25:
+                self.why = (f"sélection max {self.best_sel:.2f}, puis sélection {a:.2f}, validé {b:.2f}, "
+                            f"luminosité {float(region.mean()):.0f}")
                 self.armed, self.started, self.black = False, time.time(), False
                 return "start"
             self.miss += 1
@@ -488,7 +533,8 @@ def main():
     os.makedirs(IMG_DIR, exist_ok=True)  # .exe téléchargé seul : pas encore de dossier images
     templates = load_templates()
     cfg = {"threshold": 0.80, "window": "", "route": "", "source": SRC_CAM, "camera": 0,
-           "camera_name": "OBS Virtual Camera", "port": 16834, "autostart": True}
+           "camera_name": "OBS Virtual Camera", "port": 16834, "autostart": True,
+           "restart": False}
     if os.path.exists(CFG):
         try:
             cfg.update({k: v for k, v in json.load(open(CFG, encoding="utf-8")).items() if k in cfg})
@@ -500,7 +546,7 @@ def main():
     root = tk.Tk()
     root.title("OoT AutoSplit")
     root.configure(bg=BG)
-    root.geometry("1040x700")
+    root.geometry("1040x790")
     root.minsize(960, 640)
     F = "Segoe UI"
     st = ttk.Style()
@@ -558,12 +604,12 @@ def main():
     icons = {n: thumb(n) for n in events}
     big = {n: thumb(n, (300, 176)) for n in events}
 
-    state = {"route": [], "name": cfg["route"], "run": False, "tracker": None, "frame": None, "info": "", "log": [],
+    state = {"route": [], "name": cfg["route"], "run": False, "tracker": None, "frame": None, "info": "", "log": Log(),
              "score": 0.0, "kind": None, "video": False, "ls_ok": False, "fps": 0, "phase": None}
     ls = LiveSplit(int(cfg["port"]))
     wins = {}
     live = {"src": cfg["source"], "cam": int(cfg["camera"]), "thr": float(cfg["threshold"]), "win": cfg["window"],
-            "auto": bool(cfg["autostart"])}
+            "auto": bool(cfg["autostart"]), "restart": bool(cfg["restart"])}
     auto = AutoStart()
 
     # ===== en-tête =====
@@ -789,12 +835,19 @@ def main():
                                               "Si l'écran ne passe pas au noir dans les 4 s, le départ est annulé.")
     s4.pack(fill="x", pady=(12, 0))
     g4 = tk.Frame(s4, bg=CARD)
-    g4.pack(fill="x", padx=14, pady=12)
+    g4.pack(fill="x", padx=14, pady=(10, 2))
     auto_var = tk.IntVar(value=1 if cfg["autostart"] else 0)
     tk.Checkbutton(g4, text="Lancer LiveSplit quand je commence une nouvelle partie", variable=auto_var, bg=CARD, fg=FG,
                    selectcolor=BG, activebackground=CARD, activeforeground=FG, font=(F, 10)).pack(side="left")
     lab(g4, f"({len(auto.sel)} + {len(auto.ok)} images dans images\\_depart)" if auto.ready()
         else "images\\_depart est vide : départ automatique inactif", 9, DIM if auto.ready() else WARN).pack(side="left", padx=10)
+
+    g4b = tk.Frame(s4, bg=CARD)
+    g4b.pack(fill="x", padx=14, pady=(0, 12))
+    restart_var = tk.IntVar(value=1 if cfg["restart"] else 0)
+    tk.Checkbutton(g4b, text="Si le chrono tourne encore : remettre à zéro et relancer quand je recommence une partie",
+                   variable=restart_var, bg=CARD, fg=FG, selectcolor=BG, activebackground=CARD, activeforeground=FG,
+                   font=(F, 10)).pack(side="left")
 
     # ===== routes =====
     def route_path(name):
@@ -1024,10 +1077,12 @@ def main():
 
     # ===== capture =====
     def sync_live():
-        live.update(src=src_var.get(), cam=cam_var.get(), thr=thr.get(), win=win_var.get(), auto=bool(auto_var.get()))
+        live.update(src=src_var.get(), cam=cam_var.get(), thr=thr.get(), win=win_var.get(), auto=bool(auto_var.get()),
+                    restart=bool(restart_var.get()))
 
     def loop():
         cap, cap_idx = None, None
+        state["recent"] = recent = collections.deque(maxlen=40)
         n, tn = 0, time.time()
         while state["run"]:
             t0 = time.time()
@@ -1073,17 +1128,20 @@ def main():
                 if frame is not None:
                     done, score, kind = tr.step(frame, live["thr"])
                     state["frame"] = frame
+                if n % 6 == 0 and state["frame"] is not None:
+                    recent.append((time.time(), cv2.resize(state["frame"], (640, 360), interpolation=cv2.INTER_AREA)))
                 # départ automatique : chrono arrêté, ou départ en cours de confirmation, ou chrono déjà lancé
-                # (run précédent pas remis à zéro) à condition d'être repassé par l'écran titre juste avant
+                # (run précédent pas remis à zéro, option « relancer »). Dans tous les cas il faut être passé par
+                # l'écran titre juste avant : la boîte « retour à l'écran titre ? » du menu pause a les mêmes boutons.
                 res, running = None, state["phase"] in ("Running", "Paused", "Ended")
-                if live["auto"] and auto.ready() and running and auto.started is None and auto.title and n % 6 == 0:
+                watch = state["phase"] == "NotRunning" or (running and live["restart"] and bool(auto.title))
+                if live["auto"] and watch and auto.ready() and auto.started is None and auto.title and n % 6 == 0:
                     if frame is not None:
                         auto.see_title(frame)
                     else:
                         (x0, y0, x1, y1), b3 = search_box(w, h, TITLE_ZONE)
                         auto.see_title(grab((box[0] + x0, box[1] + y0, box[0] + x1, box[1] + y1)), True, b3)
-                if live["auto"] and auto.ready() and (state["phase"] == "NotRunning" or auto.started is not None
-                                                      or (running and auto.title_recent())):
+                if live["auto"] and auto.ready() and (auto.started is not None or (watch and auto.title_recent())):
                     if frame is not None:
                         res = auto.step(frame)
                     else:
@@ -1096,6 +1154,10 @@ def main():
                     if restart:  # run précédent encore en cours : remise à zéro puis départ tout de suite
                         ls.send("reset")
                     ok = ls.send("starttimer")
+                    state["self_start"] = time.time()
+                    journal_images("relance" if restart else "depart", recent,
+                                   f"chrono {state['phase']} · option relancer {'cochée' if live['restart'] else 'décochée'} · "
+                                   f"écran titre vu il y a {time.time() - auto.title_t:.1f} s · {getattr(auto, 'why', '')}")
                     auto.title_t = 0.0  # il faudra repasser par l'écran titre pour relancer encore
                     state["phase"] = "Running"
                     state["tracker"] = Tracker(templates, state["route"])
@@ -1110,6 +1172,10 @@ def main():
                 continue
             state["video"], state["info"], state["score"], state["kind"] = True, "", score, kind
             if done:
+                if state["phase"] != "Running" and done.get("split", True):
+                    journal_images("split-chrono-arrete", recent, f"split « {done['name']} » envoyé alors que le chrono "
+                                   f"était {state['phase']} (startorsplit le lance)")
+                    state["self_start"] = time.time()
                 ok = ls.send("startorsplit") if done.get("split", True) else True
                 state["log"].append(time.strftime("%H:%M:%S   ") + done["name"] + ("" if ok else "   (LiveSplit injoignable)"))
             if cap is None:  # la caméra cadence déjà la boucle ; pour l'écran on attend la fin des 1/60 s
@@ -1123,7 +1189,7 @@ def main():
         try:
             json.dump({"threshold": thr.get(), "window": win_var.get(), "route": state["name"], "source": src_var.get(),
                        "camera": cam_var.get(), "camera_name": cam_name.get().split(" : ", 1)[-1], "port": port_var.get(),
-                       "autostart": bool(auto_var.get())},
+                       "autostart": bool(auto_var.get()), "restart": bool(restart_var.get())},
                       open(CFG, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         except tk.TclError:
             pass
@@ -1242,6 +1308,11 @@ def main():
             phase = ls.ask("getcurrenttimerphase")
             state["ls_ok"] = phase is not None
             state["phase"] = phase
+            if phase == "Running" and before == "NotRunning" and time.time() - state.get("self_start", 0) > 3:
+                state["log"].append(time.strftime("%H:%M:%S   ") + "Chrono lancé dans LiveSplit (pas par l'autosplit)")
+                if state.get("recent") is not None:
+                    journal_images("depart-livesplit", state["recent"], "chrono lancé dans LiveSplit lui-même "
+                                   "(touche, clic ou autre programme), pas par l'autosplit")
             if phase == "NotRunning" and before in ("Running", "Paused", "Ended"):
                 state["tracker"] = Tracker(templates, state["route"])
                 state["log"].append(time.strftime("%H:%M:%S   ") + "LiveSplit remis à zéro → route recommencée")
